@@ -382,5 +382,6 @@ jobs:
       contents: write
     uses: Mavergreen/shipyard/.github/workflows/publish-release.yml@v1
     with:
+      product: trackpad2
       version: ${{ needs.build-linux.outputs.tag }}
       artifact: voodooinputmavericks-pkg
