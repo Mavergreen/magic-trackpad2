@@ -70,7 +70,7 @@ concurrency:
 jobs:
   version-check:
     name: Version and portable tests
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
         with:
@@ -102,7 +102,7 @@ jobs:
 
   build-linux:
     needs: [version-check]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     outputs:
