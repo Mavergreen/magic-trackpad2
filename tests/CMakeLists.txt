@@ -87,16 +87,21 @@ add_test(NAME test_install_hooks COMMAND sh ${CMAKE_SOURCE_DIR}/tests/test_insta
 # Build-artifact invariant: shipped Info.plists lint clean + updater has SUFeedURL/SUPublicEDKey.
 # (The 10.9-safety compat guard is now a per-target POST_BUILD via mavericks_assert_binary_compatible() in
 # tools/CMakeLists.txt -- it fails `shipyard-cmake --build` directly, so it is no longer a ctest here.)
-add_test(NAME test_plists COMMAND sh ${CMAKE_SOURCE_DIR}/cmake/check_plists.sh ${CMAKE_BINARY_DIR})
-add_test(NAME test_pane_updater_identity COMMAND sh ${CMAKE_SOURCE_DIR}/cmake/check_pane_updater_identity.sh $<TARGET_FILE:VoodooInputMavericksPane_simbl> ${MavericksShipyard_SCRIPTS} trackpad2)
+add_test(NAME test_artifact_plists COMMAND sh ${CMAKE_SOURCE_DIR}/tests/test_artifact_plists.sh ${MavericksShipyard_SCRIPTS})
+add_test(NAME test_pkg_out_of_tree COMMAND sh ${CMAKE_SOURCE_DIR}/tests/test_pkg_out_of_tree.sh ${MavericksShipyard_SCRIPTS})
+set_tests_properties(test_pkg_out_of_tree PROPERTIES ENVIRONMENT "CMAKE_COMMAND=${CMAKE_COMMAND}")
 
-
-find_program(BATS_EXE bats)
-if(BATS_EXE)
-  add_test(NAME test_re_bats COMMAND ${BATS_EXE} ${CMAKE_SOURCE_DIR}/tests/test_re.bats)
-else()
-  add_test(NAME test_re_bats COMMAND ${CMAKE_COMMAND} -E echo "bats not installed")
-  set_tests_properties(test_re_bats PROPERTIES SKIP_RETURN_CODE 0)
+if(NOT MT2_HOST_TESTS_ONLY)
+  add_test(NAME test_plists COMMAND sh ${CMAKE_SOURCE_DIR}/cmake/check_plists.sh ${CMAKE_BINARY_DIR} ${MavericksShipyard_SCRIPTS})
+  add_test(NAME test_pane_updater_identity COMMAND sh ${CMAKE_SOURCE_DIR}/cmake/check_pane_updater_identity.sh $<TARGET_FILE:VoodooInputMavericksPane_simbl> ${MavericksShipyard_SCRIPTS} trackpad2)
+  # RE measures Mavericks system frameworks and belongs on the real system.
+  find_program(BATS_EXE bats)
+  if(BATS_EXE)
+    add_test(NAME test_re_bats COMMAND ${BATS_EXE} ${CMAKE_SOURCE_DIR}/tests/test_re.bats)
+  else()
+    add_test(NAME test_re_bats COMMAND ${CMAKE_COMMAND} -E echo "bats not installed")
+    set_tests_properties(test_re_bats PROPERTIES SKIP_RETURN_CODE 0)
+  endif()
 endif()
 
 # (The native EdDSA signer round-trip test was removed with the project-built signer -- signing moved to

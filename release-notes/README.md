@@ -1,14 +1,12 @@
 # Release notes
 
-The generator (`release-notes.sh`, from mavericks-shipyard) writes the notes file for every
-release: the title, a "What changed" section, a "Build ingredients" section when a pin moved,
-and the footer. That file becomes both the Sparkle appcast `<description>` and the GitHub
-Release body -- the same bytes, read twice.
+Shipyard generates the release title, change bullets, build inputs and footer. The same file becomes
+the Sparkle description and GitHub release body.
 
-A file here, named `<tag>.md` (e.g. `v0.5.4.md`), is OPTIONAL hand-written prose for that one
-release. When present, it is inserted verbatim right after the generated title. It must NOT
-start with its own `## ` heading -- the generator already emits the title; a second one would
-double it.
+For a new release, create `release-notes/<tag>/kind` containing `major`, `minor` or `patch`, and add
+one plain sentence per `release-notes/<tag>/changes/<slug>` file. Slugs contain lowercase letters,
+digits and hyphens. These files must be committed before a publishing dispatch. `MAVERICKS_VERSION`
+in CMake must agree with the next semver tag derived from the published tags and this kind.
 
-Most releases have no file here at all, and that's fine: the generator's own sections are the
-whole note.
+Existing `<tag>.md` files are historical notes for already published releases. New releases use the
+directory format; the current generator refuses an unpublished `<tag>.md`.

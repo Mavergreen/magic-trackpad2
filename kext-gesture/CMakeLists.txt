@@ -91,7 +91,7 @@ mavericks_kext(
 # shows up in `git status` to commit before you tag a release. MODERN cross-build:
 # the release workflow runs `characterize_build.sh compare` as the publish gate
 # (.github/workflows/release.yml) instead of overwriting the native reference.
-if(NOT MT2_MACOSX_10_9_SDK)
+if(MAVERICKS_MODE STREQUAL "mavericks")
   add_custom_command(TARGET kext POST_BUILD
     COMMAND sh ${CMAKE_SOURCE_DIR}/cmake/characterize_build.sh emit
             ${CMAKE_BINARY_DIR} ${CMAKE_SOURCE_DIR}/dist/characterization

@@ -1,10 +1,10 @@
 #!/bin/sh
-# platform: macOS-only -- plutil lints and PlistBuddy reads the built bundles' Info.plists
+# platform: host-agnostic -- stevedore validates and reads the built plists
 # Fail the build if a shipped Info.plist is malformed, or the updater ships with a
 # broken self-update configuration.
 #
 # Two invariants:
-#   (1) Every shipped Info.plist that exists must pass `plutil -lint`. A malformed plist
+#   (1) Every shipped Info.plist that exists must pass `stevedore plist xml1`. A malformed plist
 #       means the SIMBL/kext/updater bundle won't load (or will load with a nil
 #       Info dictionary) on the target machine.
 #   (2) If the updater app is present, its Info.plist MUST carry a non-empty SUFeedURL
@@ -17,6 +17,8 @@
 # Usage: check_plists.sh <build-dir>
 set -eu
 BUILD=$1
+S=${2:-${SHIPYARD_SCRIPTS:?pass shipyard scripts directory}}
+STEVEDORE="$(sh "$S/fetch_stevedore.sh")"
 
 PLISTS="
 $BUILD/VoodooInputMavericksPane.bundle/Contents/Info.plist
@@ -29,10 +31,10 @@ linted=0
 for p in $PLISTS; do
   [ -f "$p" ] || continue
   linted=$((linted + 1))
-  if ! plutil -lint "$p" >/dev/null 2>&1; then
+  if ! "$STEVEDORE" plist xml1 "$p" >/dev/null 2>&1; then
     echo "check_plists: MALFORMED plist $p" >&2
-    plutil -lint "$p" >&2 || true
-    echo "  fix: repair the plist syntax (plutil -lint names the error)." >&2
+    "$STEVEDORE" plist xml1 "$p" >&2 || true
+    echo "  fix: repair the plist syntax (stevedore names the error)." >&2
     fail=1
   fi
 done
@@ -41,7 +43,7 @@ done
 UPD_PLIST="$BUILD/trackpad2-updater.app/Contents/Info.plist"
 if [ -f "$UPD_PLIST" ]; then
   for key in SUFeedURL SUPublicEDKey; do
-    val=$(/usr/libexec/PlistBuddy -c "Print :$key" "$UPD_PLIST" 2>/dev/null || true)
+    val=$("$STEVEDORE" plist get "$UPD_PLIST" "$key" 2>/dev/null || true)
     if [ -z "$val" ]; then
       echo "check_plists: updater $UPD_PLIST is missing/empty $key." >&2
       echo "  fix: an updater without $key can't $( [ "$key" = SUFeedURL ] && echo 'check for' || echo 'verify' ) updates -- set it before shipping." >&2

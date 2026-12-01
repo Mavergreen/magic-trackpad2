@@ -36,19 +36,24 @@ add_custom_target(pkg
           --preinstall-hook ${CMAKE_SOURCE_DIR}/dist/hooks/preinstall.sh
           --postinstall-hook ${CMAKE_SOURCE_DIR}/dist/hooks/postinstall.sh
           --scripts-out ${PKG_SCRIPTS}
-  COMMAND sh ${MavericksShipyard_SCRIPTS}/build_component_pkg.sh
+  # The build tree may be outside every git checkout. Both component and product
+  # archives need the source commit time; an explicit SOURCE_DATE_EPOCH still wins.
+  COMMAND ${CMAKE_COMMAND} -E env "MAVERICKS_ROOT=${CMAKE_SOURCE_DIR}"
+          sh ${MavericksShipyard_SCRIPTS}/build_component_pkg.sh
           --root ${PKGROOT} --scripts ${PKG_SCRIPTS}
           --identifier dev.mavergreen.voodooinputmavericks --version ${MAVERICKS_PKG_VERSION}
           --install-location / --out ${PKG_COMPONENT_DIR}/voodooinputmavericks-component.pkg
-  COMMAND sh ${MavericksShipyard_SCRIPTS}/set_install_floor.sh
+  COMMAND ${CMAKE_COMMAND} -E env "MAVERICKS_ROOT=${CMAKE_SOURCE_DIR}"
+          sh ${MavericksShipyard_SCRIPTS}/set_install_floor.sh
           --identifier dev.mavergreen.voodooinputmavericks --title "Mavericks Trackpad 2"
           --component ${PKG_COMPONENT_DIR}/voodooinputmavericks-component.pkg --out ${PKG_OUT}
           --resources ${CMAKE_SOURCE_DIR}/dist/resources --welcome Welcome.html --conclusion Conclusion.html
           --require-scripts
-  COMMAND sh ${CMAKE_SOURCE_DIR}/cmake/check_pkg_payload.sh ${PKG_OUT}
+  COMMAND sh ${CMAKE_SOURCE_DIR}/cmake/check_pkg_payload.sh ${PKG_OUT} ${MavericksShipyard_SCRIPTS}
   COMMAND sh ${MavericksShipyard_SCRIPTS}/assert_pkg_installs_in_place.sh ${PKG_OUT}
   DEPENDS kext mt2_reenumerate VoodooInputMavericksPane_simbl mt2_linkstated trackpad2-updater
-  COMMENT "Building ${PKG_OUT} (base first, 10.9.5 floor, conclusion pane)")
+  COMMENT "Building ${PKG_OUT} (base first, 10.9.5 floor, conclusion pane)"
+  VERBATIM)
 
 # Dev "install exactly what a user gets": build the release .pkg and install it locally through the SAME
 # installer flow (scripts, component versions, BOTH prefpane loaders) a real user runs. Use THIS during dev

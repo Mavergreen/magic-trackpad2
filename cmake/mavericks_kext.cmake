@@ -55,6 +55,18 @@ function(mavericks_kext)
     -arch x86_64 -mmacosx-version-min=10.9 ${sysroot_flags}
     -nostdlib -Wl,-kext -Wl,-no_uuid ${libdir} -lkmodc++ -lkmod)
 
+  if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+    set(MT2_KEXT_LINKER "" CACHE FILEPATH "cctools ld64 for Linux kext linking")
+    if(NOT EXISTS "${MT2_KEXT_LINKER}")
+      message(FATAL_ERROR "Linux kext builds need -DMT2_KEXT_LINKER=<pinned cctools>/bin/ld")
+    endif()
+    # Userland defaults add Recaulk/libc++; kernel code must stay freestanding.
+    # Darwin Clang otherwise registers global destructors through __cxa_atexit,
+    # absent from the native kernel contract. Emit __mod_term_func instead.
+    target_compile_options(${K_TARGET} PRIVATE --no-default-config -mllvm -disable-atexit-based-global-dtor-lowering)
+    target_link_options(${K_TARGET} PRIVATE --no-default-config "--ld-path=${MT2_KEXT_LINKER}" -Wl,-static)
+  endif()
+
   # Stamp version tokens (@MAVERICKS_VERSION@, @MAVERICKS_VERSION_NUMERIC@) into Info.plist.
   # @ONLY so only @VAR@ tokens are touched, not ${VAR} CMake variables.
   configure_file(${K_INFO_PLIST_IN} ${CMAKE_CURRENT_BINARY_DIR}/Info.plist @ONLY)

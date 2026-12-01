@@ -8,12 +8,13 @@ release is `v<MAVERICKS_VERSION>`, cut by hand with a `workflow_dispatch` of `re
 
 | Ingredient | Pinned in | Renovate | On a change |
 |---|---|---|---|
-| magic-trackpad2 itself (its own upstream) | `MAVERICKS_VERSION` in `CMakeLists.txt` (semver; read by `scripts/derive-upstream-version.sh`) | n/a: bumped by hand, nothing external to track | bump it, optionally add `release-notes/v<version>.md`, dispatch `release.yml` with `release=true` |
+| magic-trackpad2 itself (its own upstream) | `MAVERICKS_VERSION` in `CMakeLists.txt` (semver; read by `scripts/derive-upstream-version.sh`) | n/a: bumped by hand, nothing external to track | bump it, add `release-notes/v<version>/kind` and `changes/<slug>`, dispatch `release.yml` with `release=true` |
 | MacOSX10.9 SDK (kext cross-build only) | URL + SHA-256 in shipyard's `scripts/fetch_sdk.sh` | ✅ via `Mavergreen/shipyard@v1` (the install action) | the next build uses it; the SDK cache is keyed on `fetch_sdk.sh`, and the kext equivalence gate must still pass |
 | Sparkle framework (1.27.3, the updater) | shipyard's `scripts/fetch_sparkle_framework.sh`, via `mavericks_add_updater_app()` | ✅ via `shipyard@v1` | the next build uses it |
 | Updater host, LaunchAgent, pkg helpers (`stage_updater.sh`, `build_component_pkg.sh`, compat guard) | shipyard, installed by `install@v1` | ✅ via `shipyard@v1` | the next build uses them |
 | VoodooInput ABI headers + simulator sources (acidanthera) | vendored in `third_party/VoodooInput/` at `d897813` (see its `PROVENANCE`) | ❌ untrackable by Renovate: vendored verbatim on purpose (they define our wire ABI, so the bytes live in-tree), and a bump means re-vendoring and reviewing the diff, which no manager can do | re-sync by hand as `PROVENANCE` describes, then release |
-| Cross toolchain (the `macos-26` runner's Xcode clang) | the runner image, not pinned | ❌ untrackable: no datasource for a hosted runner's Xcode. The kext equivalence gate (`cmake/characterize_build.sh compare` against `dist/characterization/`) and the per-target compat guard make up for it | a runner image change is covered by those gates on every build |
+| Cross compiler (clang22, Linux x86_64) | shipyard's `components/clang22/version`, fetched by `MavericksToolchain.cmake` and verified against the release's `SHA256SUMS` | ✅ via `shipyard@v1` | the next build uses it; the native kext equivalence gate and per-target compatibility guards must pass |
+| Kext linker and static Mach-O tools (cctools/ld64, Linux x86_64) | `components/cctools/version`, verified against the release's `SHA256SUMS` | ✅ `github-releases` on `Mavergreen/cctools` | the next build uses it; kernel symbol/architecture/KPI equivalence still gates publishing |
 
 These are release-time inputs rather than ingredients, but they decide what ships:
 
@@ -26,9 +27,8 @@ These are release-time inputs rather than ingredients, but they decide what ship
 - **Update signing key**: the public half is `ED_PUBKEY` in `tools/CMakeLists.txt` (the
   Mavergreen org key); the private half is the `SPARKLE_PRIVATE_KEY` secret.
 
-No ingredient is pinned in a file that a dependency bump could edit, so there is no
-`repackage-on-ingredient-bump` caller. The shipyard-delivered inputs arrive with whatever release
-is cut next.
+This repo is its own upstream, so there is no `repackage-on-ingredient-bump` caller.
+A changed cctools pin or shipyard-delivered input reaches users with the next deliberately cut release.
 
 ## Upstream release notes
 
@@ -42,7 +42,7 @@ an upstream this product repackages.
 - install-path:Library/Application?Support/Apple/BezelServices/MavericksMultitouch.plugin/*: BezelServices loads its connect/disconnect OSD plugins only from /Library/Application Support/Apple/BezelServices, so the trackpad's bezel plugin cannot live anywhere else
 - install-path:Library/Application?Support/SIMBL/Plugins/VoodooInputMavericksPane.bundle/*: SIMBLAgent injects plugins into System Preferences only from /Library/Application Support/SIMBL/Plugins
 - scheme: magic-trackpad2 is its own upstream (original code, no one else's release to repackage), so its version is plain vX.Y.Z with no -mavericks.N axis
-- rosetta:.github/workflows/release.yml: the release job runs on an Apple Silicon (arm64) runner and installs Rosetta ("Ensure Rosetta") so ctest can run the unit tests, which are cross-built x86_64 for 10.9 like everything this pkg ships, before the pkg is built. They cannot run natively there: the binaries under test are the x86_64 ones, and the release runner is arm64 with no Intel runner to use instead. The native 10.9 build runs the same tests untranslated. Reconsider when these tests can move to an x86_64 host (the 10.9 box or an Intel runner) or SKIP without Rosetta; at the latest before macOS 28 removes it.
+
 
 `release.yml` runs `check-artifact-conformance.sh` on every build, against the shipped `.pkg` (and, on a
 publishing run, the appcast and release notes). Everything else the pkg installs is under
@@ -50,3 +50,24 @@ publishing run, the appcast and release notes). Everything else the pkg installs
 `dev.mavergreen.*` launchd plist. State (`session.trigger`, the boot sentinel and the quiesce
 marker) is created in `/usr/local/mavergreen/var/trackpad2/` at install and run time.
 - on-target: a kext for the Magic Trackpad 2, which needs the real device on a real Mac; the 10.9 guest has neither, so it is proven by hand on the maintainer's 10.9 box; exit: the product stops being a kext
+
+## Linux builds and runtime acceptance
+
+The release workflow builds and packages on Ubuntu. Portable C/C++ and shell tests run natively there;
+static bundle checks run over the Darwin cross-build. cctools links the freestanding kext, with
+clang22's userland defaults disabled. LLVM's Mach-O destructor lowering is disabled for kernel objects
+so they retain `__mod_term_func` rather than import userland `__cxa_atexit`. The existing native 10.9
+reference gate still compares all external symbols, architecture and KPI dependencies. This follows
+the kernel distinction described in [LLVM's kext support work](https://github.com/llvm/llvm-project/pull/204805).
+
+No macOS Actions runner is needed. Loading the kext, transport/gesture behavior, teardown and prefpane
+acceptance still require the maintainer's real Mavericks system and Magic Trackpad 2. The existing
+hardware handoffs and `docs/mt-stack/` remain authoritative; Linux checks do not complete that gate.
+
+## Versioning
+
+- semver
+
+`MAVERICKS_VERSION` must agree with shipyard's next semver release, checked before building.
+A patch is the default after the newest published tag; a minor or major release also sets
+`release-notes/<tag>/kind` to `minor` or `major` (use `patch` for a patch). Publishing remains a deliberate dispatch from main.

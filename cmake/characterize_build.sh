@@ -1,5 +1,5 @@
 #!/bin/sh
-# platform: macOS-only -- lipo and otool characterize the built kext's Mach-O
+# platform: host-agnostic -- Apple or cctools Mach-O readers; Python plistlib on Linux
 # Cross-build equivalence gate.
 #
 # Characterize the TOOLCHAIN-INVARIANT, source/header-determined properties of a
@@ -47,6 +47,7 @@ emit_binary() {   # <mach-o> <out-prefix> <want-defined:0|1>
   [ -f "$eb_bin" ] || die "missing binary $eb_bin"
   # arch: `lipo -info` exists on both toolchains (10.9 has no `lipo -archs`); the
   # architecture is the last whitespace field on both ("... is architecture: x86_64").
+  # platform: guarded macOS-only call -- Linux PATH supplies pinned cctools lipo.
   eb_arch=$(lipo -info "$eb_bin" 2>/dev/null | awk '{print $NF}') || die "lipo -info $eb_bin"
   [ -n "$eb_arch" ] || die "no arch measured for $eb_bin"
   printf '%s\n' "$eb_arch" > "$eb_pfx.arch"
@@ -65,7 +66,9 @@ emit_binary() {   # <mach-o> <out-prefix> <want-defined:0|1>
   rm -f "$eb_pfx.nm.raw"
   # Advisory only (NOT gated -- otool wording can differ across toolchains).
   {
+    # platform: guarded macOS-only call -- Linux PATH supplies pinned cctools otool.
     printf 'filetype=%s\n' "$(otool -hv "$eb_bin" 2>/dev/null | grep -oE '(EXECUTE|KEXT_BUNDLE|BUNDLE|DYLIB|OBJECT)' | head -1)"
+    # platform: guarded macOS-only call -- Linux PATH supplies pinned cctools otool.
     printf 'minos=%s\n' "$(otool -l "$eb_bin" 2>/dev/null | awk '/LC_VERSION_MIN_MACOSX/{f=1} f&&/version/{print $2; exit}')"
   } > "$eb_pfx.info" 2>/dev/null || true
 }
@@ -78,15 +81,32 @@ emit() {   # <build-dir> <out-dir>
   emit_binary "$em_kbin" "$em_out/kext/macho" 1
   # Kext KPI dependencies + bundle id = the load-time contract (GATED, mandatory).
   [ -f "$em_kplist" ] || die "missing kext Info.plist $em_kplist"
-  em_bid=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$em_kplist" 2>/dev/null) \
-    || die "cannot read CFBundleIdentifier from $em_kplist"
-  [ -n "$em_bid" ] || die "empty CFBundleIdentifier in $em_kplist"
-  em_kpi=$(/usr/libexec/PlistBuddy -c 'Print :OSBundleLibraries' "$em_kplist" 2>/dev/null) \
-    || die "cannot read OSBundleLibraries from $em_kplist"
-  {
-    printf 'CFBundleIdentifier=%s\n' "$em_bid"
-    printf '%s\n' "$em_kpi" | grep '=' | sed 's/^[[:space:]]*//' | sort
-  } > "$em_out/kext/kpideps"
+  if [ "$(uname -s)" = Linux ]; then
+    python3 - "$em_kplist" > "$em_out/kext/kpideps" <<'PYPLIST'
+import plistlib, sys
+with open(sys.argv[1], 'rb') as f:
+    p = plistlib.load(f)
+bid, deps = p['CFBundleIdentifier'], p['OSBundleLibraries']
+assert isinstance(bid, str) and bid
+assert isinstance(deps, dict) and deps
+assert all(isinstance(k, str) and isinstance(v, str) and v for k, v in deps.items())
+print('CFBundleIdentifier=' + bid)
+for key in sorted(deps):
+    print(key + ' = ' + deps[key])
+PYPLIST
+  else
+    # platform: guarded macOS-only call -- Linux takes the plistlib branch above.
+    em_bid=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$em_kplist" 2>/dev/null) \
+      || die "cannot read CFBundleIdentifier from $em_kplist"
+    [ -n "$em_bid" ] || die "empty CFBundleIdentifier in $em_kplist"
+    # platform: guarded macOS-only call -- Linux takes the plistlib branch above.
+    em_kpi=$(/usr/libexec/PlistBuddy -c 'Print :OSBundleLibraries' "$em_kplist" 2>/dev/null) \
+      || die "cannot read OSBundleLibraries from $em_kplist"
+    {
+      printf 'CFBundleIdentifier=%s\n' "$em_bid"
+      printf '%s\n' "$em_kpi" | grep '=' | sed 's/^[[:space:]]*//' | sort
+    } > "$em_out/kext/kpideps"
+  fi
   [ -s "$em_out/kext/kpideps" ] || die "no KPI dependencies measured from $em_kplist"
   # Kext-only by design: it is THE artifact that can't be re-verified without 10.9
   # hardware, so it's where cross-toolchain divergence must be gated. Userland

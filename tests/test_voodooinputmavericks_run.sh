@@ -5,7 +5,7 @@
 # no kextload/exec, so the brick-guard logic is testable without a real panic.
 set -u
 WRAPPER="$(dirname "$0")/../dist/voodooinputmavericks-run"
-TMP="$(mktemp -d -t voodooinputmavericks_run_test)"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/voodooinputmavericks_run_test.XXXXXX")" || exit 1
 trap 'rm -rf "$TMP"' EXIT
 fail=0
 

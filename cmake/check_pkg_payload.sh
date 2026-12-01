@@ -1,5 +1,5 @@
 #!/bin/sh
-# platform: macOS-only -- pkgutil expands the built pkg
+# platform: host-agnostic -- stevedore expands the archive; cpio reads its payloads
 # check_pkg_payload.sh PKG — fail the build if the assembled .pkg is missing any install root a WORKING
 # product needs. A dropped payload is invisible to the OS-floor + signature checks, so it must be asserted
 # against the actual pkg contents here.
@@ -9,12 +9,22 @@
 # with NO updater app and NO scheduled update-check agent -- "Check for Updates" did nothing and there was
 # no background check either -- while every other gate (floor, signature, tests) stayed green.
 set -u
-PKG=${1:?usage: check_pkg_payload.sh PKG}
-# 10.9's BSD mktemp needs an explicit template (-t); the GNU-style bare `mktemp -d` fails there.
-tmp=$(mktemp -d -t check_pkg_payload 2>/dev/null) || { echo "FAIL: mktemp"; exit 1; }
+PKG=${1:?usage: check_pkg_payload.sh PKG SHIPYARD_SCRIPTS}
+S=${2:-${SHIPYARD_SCRIPTS:?pass shipyard scripts directory}}
+STEVEDORE="$(sh "$S/fetch_stevedore.sh")"
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/check_pkg_payload.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT
-# --expand-full extracts each component's Payload as a real directory tree (not a cpio archive).
-pkgutil --expand-full "$PKG" "$tmp/x" >/dev/null 2>&1 || { echo "FAIL: cannot expand $PKG"; exit 1; }
+"$STEVEDORE" expand "$PKG" "$tmp/x" || { echo "FAIL: cannot expand $PKG"; exit 1; }
+# stevedore expands nested component archives, leaving their gzip/newc members.
+for member in Payload Scripts; do
+  archive="$tmp/x/voodooinputmavericks-component.pkg/$member"
+  [ ! -d "$archive" ] || continue
+  [ -f "$archive" ] || { echo "FAIL: missing $member in $PKG"; exit 1; }
+  mv "$archive" "$archive.gz"
+  mkdir "$archive"
+  gzip -dc "$archive.gz" > "$tmp/member.cpio" || exit 1
+  (cd "$archive" && cpio -idm < "$tmp/member.cpio") || exit 1
+done
 
 PAYLOAD=$(find "$tmp/x" -type d -path '*/voodooinputmavericks-component.pkg/Payload' | head -1)
 [ -n "$PAYLOAD" ] || { echo "FAIL: no Payload directory in $PKG"; exit 1; }

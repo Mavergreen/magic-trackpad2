@@ -1,0 +1,1 @@
+Builds made outside the source checkout now package successfully, with reproducible timestamps.

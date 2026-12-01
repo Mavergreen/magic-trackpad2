@@ -398,8 +398,8 @@ static id find_mt_controller(void) {
                 ctrl, sel_registerName("isKindOfClass:"), mtc)) return ctrl;
     }
     if (((signed char (*)(id, SEL, SEL))objc_msgSend)(
-            mtc, sel_registerName("respondsToSelector:"), sel_registerName("sharedController")))
-        return ((id (*)(id, SEL))objc_msgSend)(mtc, sel_registerName("sharedController"));
+            (id)mtc, sel_registerName("respondsToSelector:"), sel_registerName("sharedController")))
+        return ((id (*)(id, SEL))objc_msgSend)((id)mtc, sel_registerName("sharedController"));
     return NULL;
 }
 

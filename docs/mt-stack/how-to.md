@@ -236,3 +236,28 @@ Open question: can a modern toolchain build a kext that LOADS on 10.9? The recip
 **Remaining unknowns for the kext spike (need a macOS-26 host):** whether modern clang/ld64 can emit a
 Mach-O kext that LOADS on 10.9 (KPI symbol versioning, codesigning/`-mkernel` ABI), and sourcing the 10.9
 KDK (Apple KDKs for 10.9 are archived, findable). The header/dep graph above is settled.
+
+### Run portable checks on Linux
+
+With shipyard installed, run the shared logic and shell suite without a Darwin sysroot:
+
+```sh
+shipyard-cmake -S . -B /tmp/mt2-host -DMT2_HOST_TESTS_ONLY=ON
+shipyard-cmake --build /tmp/mt2-host --parallel 4
+shipyard-ctest --test-dir /tmp/mt2-host --output-on-failure
+```
+
+This includes real Stevedore packaging of fixture build artifacts in a directory outside the source
+checkout. It checks source commit timestamps, an explicit `SOURCE_DATE_EPOCH` without git history,
+and rejection of invalid epochs. Product packaging supplies `MAVERICKS_ROOT` to both component and
+product helpers; source archives must supply `SOURCE_DATE_EPOCH`. Package payload checks use
+Stevedore and cpio on either host. These checks do not exercise the Mavericks kernel, device,
+prefpanes or transport lifecycle; keep the existing on-device acceptance gates.
+
+The release workflow also cross-builds the complete product on Linux using shipyard's pinned clang22
+and the cctools release in `components/cctools/version`. Local Linux product configuration requires
+`-DMT2_KEXT_LINKER=<cctools>/bin/ld`. Put that cctools `bin` directory on `PATH` for the static gates.
+Only an actual Mavericks host refreshes `dist/characterization/`; a cross-build compares against it.
+The Linux build disables LLVM's userland global-destructor lowering for kernel objects and uses
+cctools for the freestanding link. This has passed the native symbol/architecture/KPI reference gate;
+it does not establish that a newly cross-built kext loads or behaves correctly on the device.

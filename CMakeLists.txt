@@ -1,5 +1,18 @@
 cmake_minimum_required(VERSION 3.13)  # kext link uses target_link_options (added in 3.13)
 
+# Pure logic and shell checks run natively on Linux, without a Darwin sysroot.
+option(MT2_HOST_TESTS_ONLY "Build portable tests without macOS product targets" OFF)
+if(MT2_HOST_TESTS_ONLY)
+  project(mt2_host LANGUAGES C CXX)
+  set(CMAKE_C_STANDARD 99)
+  set(CMAKE_CXX_STANDARD 11)
+  find_package(MavericksShipyard REQUIRED)
+  enable_testing()
+  add_subdirectory(src)
+  add_subdirectory(tests)
+  return()
+endif()
+
 # 10.9 target + x86_64 arch MUST be set BEFORE project() to retarget the whole
 # build (userland + kext + updater sub-builds). Without the arch pin, a modern
 # arm64 CI host silently builds arm64 binaries that can't run on Mavericks and
@@ -14,10 +27,9 @@ set(CMAKE_OSX_ARCHITECTURES "x86_64" CACHE STRING "Target architectures")
 # (e.g. -pre.1 / -rc.1) that CMake's project(VERSION) can't hold, so keep the full
 # string here and feed project() only the numeric part. The .pkg name + version and
 # CI all derive from MAVERICKS_VERSION (CI reads it via scripts/derive-upstream-version.sh).
-# To release: bump it here, optionally commit release-notes/v<MAVERICKS_VERSION>.md (hand-authored
-# prose is optional), push main, and dispatch release.yml with release=true -- CI mints the
+# To release: bump it here, commit release-notes/v<MAVERICKS_VERSION>/kind and changes/<slug>, push main, and dispatch release.yml with release=true -- CI mints the
 # v<MAVERICKS_VERSION> tag itself.
-set(MAVERICKS_VERSION "0.6.0")
+set(MAVERICKS_VERSION "0.6.1")
 string(REGEX MATCH "^[0-9]+\\.[0-9]+\\.[0-9]+" MAVERICKS_VERSION_NUMERIC "${MAVERICKS_VERSION}")
 project(mt2 VERSION ${MAVERICKS_VERSION_NUMERIC} LANGUAGES C CXX)
 

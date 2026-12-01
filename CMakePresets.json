@@ -1,27 +1,49 @@
 {
   "version": 6,
-  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
-  "include": ["/usr/local/mavergreen/shipyard/share/cmake/MavericksShipyard/mavericks-presets.json"],
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "include": [
+    "/usr/local/mavergreen/shipyard/share/cmake/MavericksShipyard/mavericks-presets.json"
+  ],
   "configurePresets": [
     {
       "name": "native",
-      "inherits": "mavericks-native",
-      "displayName": "native -- build the MT2 product on OS X 10.9",
-      "cacheVariables": { "MAVERICKS_EXPECTED_MODE": "native" }
+      "inherits": "mavericks-x86_64",
+      "displayName": "native -- build the MT2 product on OS X 10.9"
     },
     {
       "name": "cross",
-      "inherits": "mavericks-cross",
-      "displayName": "cross -- build the MT2 product for 10.9 on a modern host",
-      "cacheVariables": { "MAVERICKS_EXPECTED_MODE": "cross" }
+      "inherits": "mavericks-x86_64",
+      "displayName": "cross -- build the MT2 product for 10.9 on a modern host"
     }
   ],
   "buildPresets": [
-    { "name": "native", "configurePreset": "native" },
-    { "name": "cross",  "configurePreset": "cross" }
+    {
+      "name": "native",
+      "configurePreset": "native"
+    },
+    {
+      "name": "cross",
+      "configurePreset": "cross"
+    }
   ],
   "testPresets": [
-    { "name": "native", "configurePreset": "native", "output": { "outputOnFailure": true } },
-    { "name": "cross",  "configurePreset": "cross",  "output": { "outputOnFailure": true } }
+    {
+      "name": "native",
+      "configurePreset": "native",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "cross",
+      "configurePreset": "cross",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
   ]
 }
