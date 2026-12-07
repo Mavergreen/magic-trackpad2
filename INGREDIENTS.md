@@ -37,6 +37,10 @@ versioned `vX.Y.Z` with no `-mavericks` axis -- so no release delivers someone e
 its notes to link. The vendored VoodooInput files are an ingredient frozen at a pinned commit, not
 an upstream this product repackages.
 
+## Trust
+
+- trust: none: input driver; no TLS
+
 ## Conformance deviations
 
 - install-path:Library/Application?Support/Apple/BezelServices/MavericksMultitouch.plugin/*: BezelServices loads its connect/disconnect OSD plugins only from /Library/Application Support/Apple/BezelServices, so the trackpad's bezel plugin cannot live anywhere else
