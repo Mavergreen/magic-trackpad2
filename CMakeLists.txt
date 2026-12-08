@@ -23,13 +23,14 @@ endif()
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.9" CACHE STRING "Minimum macOS version")
 set(CMAKE_OSX_ARCHITECTURES "x86_64" CACHE STRING "Target architectures")
 
-# Single source of truth for the product version. May carry a pre-release suffix
-# (e.g. -pre.1 / -rc.1) that CMake's project(VERSION) can't hold, so keep the full
-# string here and feed project() only the numeric part. The .pkg name + version and
-# CI all derive from MAVERICKS_VERSION (CI reads it via scripts/derive-upstream-version.sh).
-# To release: bump it here, commit release-notes/v<MAVERICKS_VERSION>/kind and changes/<slug>, push main, and dispatch release.yml with release=true -- CI mints the
-# v<MAVERICKS_VERSION> tag itself.
-set(MAVERICKS_VERSION "0.6.1")
+# The product version. May carry a pre-release suffix (e.g. -pre.1 / -rc.1) that
+# CMake's project(VERSION) can't hold, so keep the full string here and feed project()
+# only the numeric part. The .pkg name + version and the updater all derive from MAVERICKS_VERSION. CI passes the released one (-DMAVERICKS_VERSION, the
+# newest tag stepped by release-notes/next/kind, from shipyard's release-version.sh); the value below
+# is only the version a local build reports, and is never bumped to release.
+if(NOT DEFINED MAVERICKS_VERSION)
+  set(MAVERICKS_VERSION "0.6.1")
+endif()
 string(REGEX MATCH "^[0-9]+\\.[0-9]+\\.[0-9]+" MAVERICKS_VERSION_NUMERIC "${MAVERICKS_VERSION}")
 project(mt2 VERSION ${MAVERICKS_VERSION_NUMERIC} LANGUAGES C CXX)
 

@@ -3,12 +3,12 @@
 Every input baked into the shipped `voodooinputmavericks-<version>.pkg`: where it is pinned, whether
 Renovate tracks it, and what a change to it does. magic-trackpad2 is **its own upstream**
 (original Mavergreen code, not a port), so there is no `-mavericks.N` repackage axis. A
-release is `v<MAVERICKS_VERSION>`, cut by hand with a `workflow_dispatch` of `release.yml`
-(`release=true`). A changed ingredient reaches users only in the next release someone cuts.
+release is `v<X.Y.Z>`, published by the push to main that moves the Declared state below or this
+repo's own code (shipyard's `release-decision.sh`), the newest tag stepped by `release-notes/next/kind`.
 
 | Ingredient | Pinned in | Renovate | On a change |
 |---|---|---|---|
-| magic-trackpad2 itself (its own upstream) | `MAVERICKS_VERSION` in `CMakeLists.txt` (semver; read by `scripts/derive-upstream-version.sh`) | n/a: bumped by hand, nothing external to track | bump it, add `release-notes/v<version>/kind` and `changes/<slug>`, dispatch `release.yml` with `release=true` |
+| magic-trackpad2 itself (its own upstream) | the newest `v*` tag stepped by `release-notes/next/kind` (semver), passed to CMake as `MAVERICKS_VERSION` | n/a: nothing external to track | add `release-notes/next/kind` and `changes/<slug>`, and the push to main publishes |
 | MacOSX10.9 SDK (kext cross-build only) | URL + SHA-256 in shipyard's `scripts/fetch_sdk.sh` | ✅ via `Mavergreen/shipyard@v1` (the install action) | the next build uses it; the SDK cache is keyed on `fetch_sdk.sh`, and the kext equivalence gate must still pass |
 | Sparkle framework (1.27.3, the updater) | shipyard's `scripts/fetch_sparkle_framework.sh`, via `mavericks_add_updater_app()` | ✅ via `shipyard@v1` | the next build uses it |
 | Updater host, LaunchAgent, pkg helpers (`stage_updater.sh`, `build_component_pkg.sh`, compat guard) | shipyard, installed by `install@v1` | ✅ via `shipyard@v1` | the next build uses them |
@@ -27,8 +27,17 @@ These are release-time inputs rather than ingredients, but they decide what ship
 - **Update signing key**: the public half is `ED_PUBKEY` in `tools/CMakeLists.txt` (the
   Mavergreen org key); the private half is the `SPARKLE_PRIVATE_KEY` secret.
 
-This repo is its own upstream, so there is no `repackage-on-ingredient-bump` caller.
-A changed cctools pin or shipyard-delivered input reaches users with the next deliberately cut release.
+This repo is its own upstream, so there is no `repackage-on-ingredient-bump` caller. A cctools bump
+moves the Declared state, so its push publishes; a shipyard-delivered input reaches users with the
+next release.
+
+## Declared state
+
+A release is the realisation of a declared state, not the side effect of a push. As semver, this
+repo declares no `upstream` (its version is tags plus `release-notes/next/kind`); its own code is
+caught by `release-needed.sh --own-code`.
+
+- cctools: components/cctools/version
 
 ## Upstream release notes
 
@@ -72,6 +81,8 @@ hardware handoffs and `docs/mt-stack/` remain authoritative; Linux checks do not
 
 - semver
 
-`MAVERICKS_VERSION` must agree with shipyard's next semver release, checked before building.
-A patch is the default after the newest published tag; a minor or major release also sets
-`release-notes/<tag>/kind` to `minor` or `major` (use `patch` for a patch). Publishing remains a deliberate dispatch from main.
+shipyard's `release-version.sh` steps the newest published tag by `release-notes/next/kind`
+(`major`, `minor` or `patch`), and CI hands the result to CMake as `MAVERICKS_VERSION`. A push that
+publishes must carry a fresh kind and a `changes/<slug>`. To time a release by hand, declare a hold
+(`- hold: <reason; until ...>` under Conformance deviations); a `local_release` dispatch by a person
+publishes over it.

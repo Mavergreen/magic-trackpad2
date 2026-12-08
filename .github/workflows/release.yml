@@ -4,22 +4,20 @@ name: release
 # (x86_64 @ 10.9 userland + a real VoodooInputMavericks.kext built against a fetched
 # MacOSX10.9 SDK), gate it, package it, and -- only when asked -- publish it.
 #
-# RELEASE MODEL: deliberate publish (the family's "publishes only from a tag or a
-# dispatch" column, minus the tag). Entry points:
+# RELEASE MODEL: one publisher (shipyard's release-decision.sh, in version-check), the family's own.
 #   - pull_request to main : build + gate. The status check Renovate automerge waits on.
-#   - push to main         : build + gate, never a release.
-#   - workflow_dispatch    : with release=true, from main, publish v<MAVERICKS_VERSION>;
-#                            without it, build an artifact only.
-# The version is this repo's own semver, hand-bumped as MAVERICKS_VERSION in CMakeLists.txt
-# (scripts/derive-upstream-version.sh reads it); the tag is v<that>, as for every release
-# since v0.1.0. So cutting a release is: bump MAVERICKS_VERSION, commit
-# release-notes/v<version>/kind and changes/<slug> (shipyard generates the rest), push main, dispatch with release=true.
+#   - push to main         : build + gate; publishes the next release when the declared state
+#                            (INGREDIENTS.md) or this repo's own code moved since the last one.
+#   - workflow_dispatch    : with local_release=true, from main, a person publishes now (over a hold
+#                            too); without it, build an artifact only.
+# The version is this repo's own semver, v<X.Y.Z>: the newest tag stepped by release-notes/next/kind,
+# derived by shipyard's release-version.sh and handed to CMake as -DMAVERICKS_VERSION, so nothing is
+# bumped by hand. A publishing push carries release-notes/next/kind and changes/<slug>. A declared
+# hold (INGREDIENTS.md) times a release by hand.
 #
-# There is no tag trigger any more. shipyard's publish-release.yml mints the tag itself at
-# the dispatched commit, and refuses a tag that already exists (two runs racing one
-# version must rebuild, never relabel). A hand-pushed v* tag therefore cannot publish
-# anything -- it would only make the dispatch for that version refuse -- so
-# .githooks/pre-push refuses to push one.
+# There is no tag trigger. shipyard's publish-release.yml mints the tag itself at the run's commit,
+# and refuses a tag that already exists (two runs racing one version must rebuild, never relabel).
+# A hand-pushed v* tag therefore cannot publish anything, so .githooks/pre-push refuses to push one.
 #
 # AUTHENTICITY / CORRECTNESS of the cross-built kext rests on two things, no old
 # Xcode required:
@@ -37,16 +35,14 @@ name: release
 
 on:
   push:
-    branches: [main]          # build + gate every change that lands; never publishes
+    branches: [main]          # build + gate every change that lands; publishes what release-decision.sh decides
   pull_request:
     branches: [main]          # PR build is the status check Renovate automerge waits on
   workflow_dispatch:
     inputs:
-      release:
-        # Not the family's local_release: that cuts a -mavericks.(N+1) repackage of someone else's
-        # upstream. This repo is its own upstream with no -mavericks axis, so a dispatch publishes
-        # exactly the committed MAVERICKS_VERSION, or nothing.
-        description: "Publish v<MAVERICKS_VERSION> from main (off: build an artifact only)"
+      local_release:
+        # The family's input: a person's release, now, of the next semver version (over a hold too).
+        description: "Publish the next release from main now (off: build an artifact only)"
         type: boolean
         default: false
 
@@ -71,27 +67,33 @@ jobs:
   version-check:
     name: Version and portable tests
     runs-on: ubuntu-26.04
+    outputs:
+      tag: ${{ steps.decide.outputs.tag }}
+      publish: ${{ steps.decide.outputs.publish }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Install mavericks-shipyard
         uses: Mavergreen/shipyard/.github/actions/install@v1
-      - name: Validate the next semver release
+      - name: Decide the release
+        id: decide
         env:
-          RELEASE_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          LOCAL_RELEASE: ${{ inputs.local_release }}
+          GH_TOKEN: ${{ github.token }}   # spec: fleet rule decision-token -- release-decision.sh reads the releases
         run: |
           set -eu
-          version="$(sh "$SHIPYARD_SCRIPTS/release-version.sh" --product trackpad2)"
-          committed="$(sh scripts/derive-upstream-version.sh)"
-          [ "$version" = "v$committed" ] || { echo "::error::CMake MAVERICKS_VERSION=$committed must match $version"; exit 1; }
-          publishing=no
-          if [ "$RELEASE_INPUT" = true ]; then
-            [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::publish from main only"; exit 1; }
-            publishing=yes
-          fi
-          sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product trackpad2 \
-            --version "$version" --sha "$GITHUB_SHA" --publishing "$publishing"
+          # spec: SKILL.md "A release is a declared state, not an event" -- one decision for push, dispatch
+          #       and reconcile alike (shipyard QUEUE 230, release-decision.sh)
+          sh "$SHIPYARD_SCRIPTS/release-decision.sh" --product trackpad2 --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/decision"
+          echo "::notice title=release decision::$(tr '\n' ' ' < "$RUNNER_TEMP/decision")"   # an annotation shows before the run ends
+          cat "$RUNNER_TEMP/decision"
+          get() { sed -n "s/^$1=//p" "$RUNNER_TEMP/decision"; }
+          t="$(get version)"; pub="$(get publish)"; mode="$(get mode)"
+          sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product trackpad2 --version "$t" \
+            --sha "$GITHUB_SHA" --mode "$mode" --publishing "$pub"
+          { echo "tag=$t"; echo "publish=$pub"; } >> "$GITHUB_OUTPUT"
 
       - name: Configure portable logic and packaging tests
         run: shipyard-cmake -S . -B "$RUNNER_TEMP/mt2-host" -DMT2_HOST_TESTS_ONLY=ON
@@ -152,51 +154,24 @@ jobs:
           sum="$(cat "$SHIPYARD_SCRIPTS/fetch_sdk.sh" "$SHIPYARD_SCRIPTS/sdk-pins.sh" | shasum -a 256 | cut -d' ' -f1)"
           echo "sum=$sum" >> "$GITHUB_OUTPUT"
 
-      # Decide the whole release plan ONCE, before the long build: the version (MAVERICKS_VERSION, the
-      # single source of truth the pkg name, pkgbuild --version and the updater's CFBundleVersion all
-      # derive from), its tag, and whether this run publishes. Only a release=true dispatch from main
-      # publishes; everything that would make publish-release.yml refuse later is refused HERE, with
-      # the fix named, instead of after twenty minutes of building.
-      - name: Determine version + release plan (from CMake MAVERICKS_VERSION)
+      # The release plan was decided ONCE, in version-check (release-decision.sh, then
+      # check-release-version.sh, which refuses a taken tag or a missing note or kind): the tag, and
+      # whether this run publishes. The version is the tag without its v; it goes to CMake below, and
+      # the pkg name, pkgbuild --version and the updater's CFBundleVersion all derive from it.
+      - name: Release plan (from version-check)
         id: ver
         env:
-          RELEASE_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
+          TAG: ${{ needs.version-check.outputs.tag }}
+          PUB: ${{ needs.version-check.outputs.publish }}
         run: |
           set -eu
-          VER="$(sh scripts/derive-upstream-version.sh)"
-          TAG="v$VER"
-          publish=false
-          if [ "$RELEASE_INPUT" = true ]; then
-            [ "$GITHUB_REF" = refs/heads/main ] \
-              || { echo "::error::a release is cut from main only; this dispatch ran on $GITHUB_REF"; exit 1; }
-            # publish-release.yml has no prerelease flag, so a suffixed version would become
-            # /releases/latest/ -- the updater's SUFeedURL -- and be offered to every installed client.
-            case "$VER" in *-*)
-              echo "::error::$VER carries a pre-release suffix; publishing it would make it the release every installed updater is offered"
-              exit 1 ;;
-            esac
-            # The same three-way answer publish-release.yml uses: 0 = taken, 2 = free, else unknown.
-            set +e
-            git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1
-            rc=$?
-            set -e
-            case "$rc" in
-              0) echo "::error::$TAG is already released. Bump MAVERICKS_VERSION and add release-notes/v<new>/kind plus changes/<slug>, push main, and dispatch again."
-                 exit 1 ;;
-              2) echo "$TAG is free" ;;
-              *) echo "::error::could not read tags from origin (git ls-remote exit $rc); refusing to build a release blind"
-                 exit 1 ;;
-            esac
-            # Release notes are generated below by shipyard's release-notes.sh; hand-authored prose
-            # in release-notes/$TAG/changes/ must be committed before publishing.
-            publish=true
-          fi
+          publish=false; [ "$PUB" != yes ] || publish=true
           {
-            echo "version=$VER"
+            echo "version=${TAG#v}"
             echo "tag=$TAG"
             echo "publish=$publish"
           } >> "$GITHUB_OUTPUT"
-          echo "version=$VER tag=$TAG publish=$publish"
+          echo "version=${TAG#v} tag=$TAG publish=$publish"
 
       # Persist the fetched SDK across runs so releases don't depend on the phracker
       # archive being up every time. Keyed on fetch_sdk.sh's content (step above), so a change to the
@@ -249,7 +224,7 @@ jobs:
         run: |
           shipyard-cmake -S . -B "$MT2_BUILD_DIR" -DMT2_MACOSX_10_9_SDK="${{ steps.sdk.outputs.path }}" \
             -DCMAKE_TOOLCHAIN_FILE="$SHIPYARD_SCRIPTS/../MavericksToolchain.cmake" \
-            -DMT2_KEXT_LINKER="$MT2_KEXT_LINKER"
+            -DMT2_KEXT_LINKER="$MT2_KEXT_LINKER" -DMAVERICKS_VERSION="${{ steps.ver.outputs.version }}"
           shipyard-cmake --build "$MT2_BUILD_DIR"
           echo "userland slice:"; lipo -info "$MT2_BUILD_DIR/sbin/mt2_reenumerate"
           echo "kext:"; file "$MT2_BUILD_DIR/VoodooInputMavericks.kext/Contents/MacOS/VoodooInputMavericks"
@@ -264,7 +239,7 @@ jobs:
 
       - name: Build .pkg (10.9.5 install floor)
         run: |
-          shipyard-cmake --build "$MT2_BUILD_DIR" --target pkg   # version derives from CMake MAVERICKS_VERSION
+          shipyard-cmake --build "$MT2_BUILD_DIR" --target pkg   # version derives from MAVERICKS_VERSION, passed at configure
           stevedore="$(sh "$SHIPYARD_SCRIPTS/fetch_stevedore.sh")"
           "$stevedore" expand "$MT2_BUILD_DIR/voodooinputmavericks-${{ steps.ver.outputs.version }}.pkg" "$RUNNER_TEMP/pkg-floor"
           grep -o 'os-version min="[0-9.]*"' "$RUNNER_TEMP/pkg-floor/Distribution"

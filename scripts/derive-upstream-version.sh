@@ -1,19 +1,19 @@
 #!/bin/sh
 # platform: host-agnostic
-# Print this product's version: MAVERICKS_VERSION from CMakeLists.txt, its single source of truth.
+# Print the version a local build reports: the MAVERICKS_VERSION default in CMakeLists.txt.
 #
 #   scripts/derive-upstream-version.sh      ->   0.5.2
 #
 # magic-trackpad2 is its OWN upstream (original Mavergreen code, not a port), so it has no
-# -mavericks.N axis: its "upstream version" is simply its own semver, hand-bumped in CMakeLists.txt
-# and released under the tag v<version>. The pkg name, pkgbuild --version and the updater's
-# CFBundleVersion all derive from the same CMake variable, so reading it here -- rather than keeping
-# a second copy in an UPSTREAM_VERSION file -- leaves exactly one place to bump.
+# -mavericks.N axis: a release's version is its own semver, the newest tag stepped by
+# release-notes/next/kind (shipyard's release-version.sh), which CI passes to CMake as
+# -DMAVERICKS_VERSION. Nothing bumps the default by hand; it only names a local build.
 #
 # The family's derive-upstream-version.sh hooks also WRITE an UPSTREAM_VERSION file, for shipyard's
 # version.sh/lib.sh. This one only prints: nothing here reads that file (there is no -mavericks.N to
 # count), and a gitignored copy of a value that lives in CMakeLists.txt would be one more thing to
-# go stale. release.yml's ver step is its caller.
+# go stale. shipyard's conventions gate wants this script (or UPSTREAM_VERSION) to exist; no
+# workflow calls it.
 #
 # POSIX sh + BSD sed/grep: runs natively on 10.9 as well as in CI.
 set -eu

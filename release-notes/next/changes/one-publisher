@@ -1,0 +1,1 @@
+Releases now publish from the push to main that changes the product, versioned from the release notes, instead of waiting for a hand-started run.

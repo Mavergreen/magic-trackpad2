@@ -2,14 +2,14 @@
 # platform: host-agnostic
 # Pre-push guard: never push a release tag (v*) by hand.
 #
-# Releases are cut by dispatching .github/workflows/release.yml with release=true from main; shipyard's
-# publish-release.yml then mints v<MAVERICKS_VERSION> itself, at the dispatched commit. It refuses a
-# tag that already exists (so two runs racing one version rebuild rather than relabel), which means a
-# hand-pushed tag publishes nothing -- it only makes the dispatch for that version refuse. Deleting a
+# Releases are published by .github/workflows/release.yml from main, when shipyard's release-decision.sh
+# says so; shipyard's publish-release.yml then mints the v<X.Y.Z> tag itself, at the run's commit. It
+# refuses a tag that already exists (so two runs racing one version rebuild rather than relabel), which
+# means a hand-pushed tag publishes nothing -- it only makes the run for that version refuse. Deleting a
 # tag (git push origin :refs/tags/vX) is still allowed: that is how you would undo one.
 #
-# Cutting a release: bump MAVERICKS_VERSION in CMakeLists.txt, commit
-# release-notes/v<version>/kind and changes/<slug>, push main, then: gh workflow run release.yml -f release=true
+# Releasing: commit release-notes/next/kind and changes/<slug> with the change and push main; to
+# publish now over a hold: gh workflow run release.yml -f local_release=true
 #
 # Install once:  git config core.hooksPath .githooks
 set -eu
@@ -21,8 +21,7 @@ while read -r _local_ref local_sha remote_ref _remote_sha; do
         case "$local_sha" in *[!0]*) : ;; *) continue ;; esac   # all zeros: a deletion
         tag="${remote_ref#refs/tags/}"
         echo "pre-push: refusing to push release tag $tag -- release.yml mints release tags itself." >&2
-        echo "pre-push: bump MAVERICKS_VERSION with release-notes/v<version>/kind and changes/<slug>, push main," >&2
-        echo "pre-push: then dispatch: gh workflow run release.yml -f release=true" >&2
+        echo "pre-push: commit release-notes/next/kind and changes/<slug> and push main; it publishes." >&2
         exit 1
         ;;
     esac
