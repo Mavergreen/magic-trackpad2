@@ -264,6 +264,10 @@ jobs:
           sh "$SHIPYARD_SCRIPTS/release-notes.sh" \
             --tag "${{ steps.ver.outputs.tag }}" --version "${{ steps.ver.outputs.tag }}" \
             --product "Mavericks Trackpad 2" --min-os 10.9.5 --out "$MT2_BUILD_DIR/RELEASE_NOTES.md"
+          # spec: shipyard SKILL.md "A release is a declared state, not an event" -- the notes carry the
+          #       declared state's digest, so release-needed.sh can tell this release realises it
+          digest="$(sh "$SHIPYARD_SCRIPTS/release-state.sh")"
+          sh "$SHIPYARD_SCRIPTS/release-state-record.sh" --notes-file "$MT2_BUILD_DIR/RELEASE_NOTES.md" --digest "$digest"
           echo "=== RELEASE_NOTES.md ==="; cat "$MT2_BUILD_DIR/RELEASE_NOTES.md"
 
       - name: Sign the .pkg + generate the Sparkle appcast
