@@ -36,55 +36,54 @@ shipyard-cmake --build cmake-build --target reload
 - If a load fails with **kextload error 71**, it's usually an unresolved symbol / missing
   `OSBundleLibraries` entry (`sudo kextutil -n -t /tmp/MavericksVoodooInputHost.kext` shows which).
 
-## Trackpad prefpane live-refresh (SIMBL plugin — and it has a HARD prerequisite)
+## Trackpad prefpane live-refresh (MIP bundle — and it has a HARD prerequisite)
 
 The Trackpad pane gets its live USB↔BT transport refresh, battery row, icon and rename from a pure-C
 GC-neutral bundle (`tools/voodooinputmavericks_prefpane/`) injected into System Preferences. **Delivery is
-a SIMBL plugin and nothing else.** The standalone `.osax` + launch-watcher route that this section used to
-describe was retired in `c13c223` (2026-07-20) to collapse two loaders into one; `decisions.md` ("Scripting
-Addition loading on 10.9") keeps the RE of how it worked, and it remains the fallback if we ever need to
-drop the SIMBL dependency.
+a MIP bundle and nothing else** (`/usr/share/mip/Bundles/VoodooInputMavericksPane.bundle`; its
+`Info.plist` targets `MIPBundleNames` = `com.apple.systempreferences` with `MIPSupportsGC`). It was a SIMBL
+plugin until 2026-12-12, and before that a standalone `.osax` + launch watcher; `decisions.md` ("Loader:
+SIMBL → MIP") records why, and ("Scripting Addition loading on 10.9") keeps the osax RE.
 
 **Why this matters more than it looks.** Under the owned/satellite terminal we publish a fabricated
 `AppleMultitouchDevice`, and Apple's `-[Trackpad loadMainView]` decides Trackpad-vs-NoTrackpad *solely* by
 matching `AppleUSBMultitouchDriver` / `BNBTrackpadDevice` — both of which are count 0 for us, by design
 (`open-questions.md` → "Prefpane shows No Trackpad Connected on synthetic USB"). So the payload is not a
-nicety on top of a working pane: **it is the only reason the pane sees the trackpad at all.** No
-SIMBLAgent → no injection → the pane is dark while the driver is perfectly healthy.
+nicety on top of a working pane: **it is the only reason the pane sees the trackpad at all.** No MIP →
+no injection → the pane is dark while the driver is perfectly healthy.
 
 ```sh
-shipyard-cmake --build build-native --target prefpane-refresh                 # build the bundle
-shipyard-cmake --build build-native --target prefpane-refresh-simbl-install   # -> SIMBL Plugins (sudo)
-shipyard-cmake --build build-native --target prefpane-refresh-simbl-uninstall # remove it again
+shipyard-cmake --build build-native --target prefpane-refresh            # build the bundle
+shipyard-cmake --build build-native --target prefpane-refresh-install    # -> /usr/share/mip/Bundles (sudo)
+shipyard-cmake --build build-native --target prefpane-refresh-uninstall  # remove it again
 ```
 
 For a release-identical on-device install use `install-pkg`, not hand-copied pieces — hand-migration is
 what produced the stale-payload and double-swizzle ghosts we chased for days.
 
-### Diagnose "the pane doesn't show my trackpad" (2026-09-20)
+### Diagnose "the pane doesn't show my trackpad" (2026-09-20; MIP since 2026-12-12)
 
 Run these in order; the first mismatch is the answer. A healthy driver with a dark pane is almost always
 the loader, not the driver.
 
 ```sh
 tools/re deployed                       # readers/mux/terminal bound? AppleMultitouchDeviceUserClient=1?
-ls -d "/Library/Application Support/SIMBL/SIMBLAgent.app"   # THE prerequisite — absent = found it
-launchctl list net.culater.SIMBL.Agent  # LastExitStatus 512 + no PID = app deleted, job still registered
-ls "/Library/Application Support/SIMBL/Plugins/"            # our bundle should be here
-grep -a "VoodooInputMavericksPane" /var/log/system.log | tail   # "payload active in pid N (via ...)"
+ls /usr/share/mip/loader.dylib          # THE prerequisite — absent = found it
+sudo launchctl list local.lsdinjector   # MIP's injector daemon (injects into launchservicesd)
+ls /usr/share/mip/Bundles/              # our bundle should be here
+grep -a "VoodooInputMavericksPane" /var/log/system.log | tail   # "payload active in pid N (via constructor)"
 ```
 
 - **Driver healthy + no `payload active` line = the loader, not the driver.** Gestures and cursor ride the
-  kext and are wholly independent of SIMBL; they keep working while the pane stays dark, which is exactly
+  kext and are wholly independent of MIP; they keep working while the pane stays dark, which is exactly
   what makes this failure quiet.
-- **SIMBL can vanish from a working machine.** Observed on the dev box: SIMBLAgent.app was deleted on
-  2026-07-30 (receipt `com.Wowfunhappy.MavSIMBL` and `/Library/LaunchAgents/net.culater.SIMBL.Agent.plist`
-  both survived, pointing at a binary that was gone), and the pane was dark from then until 2026-09-20.
-  The 0.5.4 postinstall *detected* it and printed the fix — into `/var/log/install.log`, which nobody
-  reads. That is why the installer now carries a `<conclusion>` pane (`dist/resources/Conclusion.html`,
-  asserted by `cmake/check_pkg_payload.sh`).
-- Reinstall SIMBL from <https://mavericksforever.com/downloads/SIMBL.pkg>, then **quit** System
-  Preferences (Cmd-Q, not just close the window) and reopen it.
+- **The loader can vanish from a working machine.** Observed under SIMBL: SIMBLAgent.app was deleted on
+  2026-07-30 (its receipt and LaunchAgent survived), and the pane was dark until 2026-09-20. The 0.5.4
+  postinstall *detected* it and printed the fix — into `/var/log/install.log`, which nobody reads. That is
+  why the installer carries a `<conclusion>` pane (`dist/resources/Conclusion.html`, asserted by
+  `cmake/check_pkg_payload.sh`).
+- Install MIP from <https://mavericksforever.com/downloads/MIP.dmg>, then **quit** System Preferences
+  (Cmd-Q, not just close the window) and reopen it.
 - **Validate the live refresh** with the repeatable matrix in `prefpane-test-runthrough.md` (human switches
   transports, agent reads the markers + device truth).
 

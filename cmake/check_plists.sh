@@ -5,7 +5,7 @@
 #
 # Two invariants:
 #   (1) Every shipped Info.plist that exists must pass `stevedore plist xml1`. A malformed plist
-#       means the SIMBL/kext/updater bundle won't load (or will load with a nil
+#       means the MIP/kext/updater bundle won't load (or will load with a nil
 #       Info dictionary) on the target machine.
 #   (2) If the updater app is present, its Info.plist MUST carry a non-empty SUFeedURL
 #       (else Sparkle can't find the appcast -> no updates) AND a non-empty SUPublicEDKey

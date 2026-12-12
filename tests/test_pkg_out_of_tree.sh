@@ -16,7 +16,7 @@ cat > "$src/CMakeLists.txt" <<'CMAKE'
 cmake_minimum_required(VERSION 3.13)
 project(pkg_regression NONE)
 set(MAVERICKS_VERSION 0.6.0)
-foreach(t kext mt2_reenumerate VoodooInputMavericksPane_simbl mt2_linkstated trackpad2-updater)
+foreach(t kext mt2_reenumerate VoodooInputMavericksPane_mip mt2_linkstated trackpad2-updater)
   add_custom_target(${t})
 endforeach()
 include(cmake/voodooinputmavericks_pkg.cmake)

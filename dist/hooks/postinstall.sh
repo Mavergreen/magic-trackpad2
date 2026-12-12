@@ -22,10 +22,10 @@ if [ -z "$ROOT" ]; then
   launchctl unload /Library/LaunchDaemons/dev.mavergreen.voodooinputmavericks.linkstated.plist 2>/dev/null || true
   launchctl load -w /Library/LaunchDaemons/dev.mavergreen.voodooinputmavericks.linkstated.plist 2>/dev/null || true
 fi
-if [ ! -d "$ROOT/Library/Application Support/SIMBL/SIMBLAgent.app" ]; then
+if [ ! -f "$ROOT/usr/share/mip/loader.dylib" ]; then
   echo "VoodooInputMavericks: the trackpad works now. For the Trackpad preference pane (settings, battery,"
-  echo "rename), install SIMBL, then relaunch System Preferences:"
-  echo "  https://mavericksforever.com/downloads/SIMBL.pkg"
+  echo "rename), install MIP, then relaunch System Preferences:"
+  echo "  https://mavericksforever.com/downloads/MIP.dmg"
 fi
 _bezel_src="$ROOT/Library/Application Support/Apple/BezelServices/AppleBluetoothMultitouch.plugin/Contents/Resources"
 _bezel_dst="$ROOT/Library/Application Support/Apple/BezelServices/MavericksMultitouch.plugin/Contents/Resources"

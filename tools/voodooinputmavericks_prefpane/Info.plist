@@ -16,15 +16,15 @@
 	<string>BNDL</string>
 	<key>CFBundleVersion</key>
 	<string>1.0</string>
-	<!-- SIMBLAgent injects this into System Preferences at launch. No version gate
-	     (omitting Min/MaxBundleVersion = load for any version), matching the working
-	     GreenFullscreen plugin on this box. -->
-	<key>SIMBLTargetApplications</key>
+	<!-- MIP's loader (/usr/share/mip/loader.dylib) injects this into System Preferences at launch.
+	     MIPBundleNames matches the app's own bundle identifier. MIPSupportsGC is required because
+	     10.9 System Preferences runs Obj-C garbage collection; the payload is GC-neutral (no
+	     __objc_imageinfo, enforced by cmake/check_gc_neutral.sh), so loading there is safe. -->
+	<key>MIPBundleNames</key>
 	<array>
-		<dict>
-			<key>BundleIdentifier</key>
-			<string>com.apple.systempreferences</string>
-		</dict>
+		<string>com.apple.systempreferences</string>
 	</array>
+	<key>MIPSupportsGC</key>
+	<true/>
 </dict>
 </plist>

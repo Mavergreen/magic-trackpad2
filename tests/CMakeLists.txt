@@ -93,7 +93,7 @@ set_tests_properties(test_pkg_out_of_tree PROPERTIES ENVIRONMENT "CMAKE_COMMAND=
 
 if(NOT MT2_HOST_TESTS_ONLY)
   add_test(NAME test_plists COMMAND sh ${CMAKE_SOURCE_DIR}/cmake/check_plists.sh ${CMAKE_BINARY_DIR} ${MavericksShipyard_SCRIPTS})
-  add_test(NAME test_pane_updater_identity COMMAND sh ${CMAKE_SOURCE_DIR}/cmake/check_pane_updater_identity.sh $<TARGET_FILE:VoodooInputMavericksPane_simbl> ${MavericksShipyard_SCRIPTS} trackpad2)
+  add_test(NAME test_pane_updater_identity COMMAND sh ${CMAKE_SOURCE_DIR}/cmake/check_pane_updater_identity.sh $<TARGET_FILE:VoodooInputMavericksPane_mip> ${MavericksShipyard_SCRIPTS} trackpad2)
   # RE measures Mavericks system frameworks and belongs on the real system.
   find_program(BATS_EXE bats)
   if(BATS_EXE)

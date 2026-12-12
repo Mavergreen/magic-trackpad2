@@ -53,7 +53,7 @@ an upstream this product repackages.
 ## Conformance deviations
 
 - install-path:Library/Application?Support/Apple/BezelServices/MavericksMultitouch.plugin/*: BezelServices loads its connect/disconnect OSD plugins only from /Library/Application Support/Apple/BezelServices, so the trackpad's bezel plugin cannot live anywhere else
-- install-path:Library/Application?Support/SIMBL/Plugins/VoodooInputMavericksPane.bundle/*: SIMBLAgent injects plugins into System Preferences only from /Library/Application Support/SIMBL/Plugins
+- install-path:usr/share/mip/Bundles/VoodooInputMavericksPane.bundle/*: MIP injects bundles into System Preferences only from /usr/share/mip/Bundles
 - scheme: magic-trackpad2 is its own upstream (original code, no one else's release to repackage), so its version is plain vX.Y.Z with no -mavericks.N axis
 
 

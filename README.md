@@ -8,4 +8,4 @@ The big half is `MavericksTerminalBackend`, an implementation of `VoodooInputTer
 
 The small half is the new satellite readers. `MT2USBReader` and `MT2BTReader` translate their input to the period-appropriate wire format recognized by 10.9's `hidd` from the original Magic Trackpad and laptop trackpads of the era. In exchange, gestures are processed natively by the system.
 
-The third half is the SIMBL plugin. It runtime-nudges 10.9's Trackpad and Bluetooth prefpanes to recognize and talk to our devices.
+The third half is the MIP bundle. It runtime-nudges 10.9's Trackpad and Bluetooth prefpanes to recognize and talk to our devices.

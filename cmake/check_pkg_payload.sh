@@ -41,7 +41,7 @@ need  "Library/LaunchAgents/dev.mavergreen.voodooinputmavericks-updatecheck.plis
 need  "usr/local/mavergreen/trackpad2/lib/VoodooInputMavericks.kext"
 need  "usr/local/mavergreen/trackpad2/sbin/voodooinputmavericks-run"
 need  "Library/LaunchDaemons/dev.mavergreen.voodooinputmavericks.plist"
-need  "Library/Application Support/SIMBL/Plugins/VoodooInputMavericksPane.bundle"
+need  "usr/share/mip/Bundles/VoodooInputMavericksPane.bundle"
 need  "usr/local/mavergreen/trackpad2/mavergreen.plist"
 if [ -e "$PAYLOAD/usr/local/mavergreen/var" ]; then echo "FAIL: pkg payload stages var/ -- state is created by the postinstall, never shipped"; fail=1; fi
 needs postinstall
@@ -73,15 +73,15 @@ elif [ -n "$CONCL" ]; then
     fail=1
 fi
 
-# Drift guard: the SIMBL URL the user is sent to lives in BOTH the postinstall (log record) and the
+# Drift guard: the MIP URL the user is sent to lives in BOTH the postinstall (log record) and the
 # conclusion (what they actually read). Two copies of a URL is how this rots -- pin them together.
 if [ -n "$CONCL" ] && [ -f "$RSRC/$CONCL" ] && [ -n "$SCRIPTS" ] && [ -f "$SCRIPTS/postinstall" ]; then
-    u_post=$(grep -oE 'https://[A-Za-z0-9._/-]*SIMBL[A-Za-z0-9._/-]*' "$SCRIPTS/postinstall" | head -1)
-    u_conc=$(grep -oE 'https://[A-Za-z0-9._/-]*SIMBL[A-Za-z0-9._/-]*' "$RSRC/$CONCL" | head -1)
+    u_post=$(grep -oE 'https://[A-Za-z0-9._/-]*MIP[A-Za-z0-9._/-]*' "$SCRIPTS/postinstall" | head -1)
+    u_conc=$(grep -oE 'https://[A-Za-z0-9._/-]*MIP[A-Za-z0-9._/-]*' "$RSRC/$CONCL" | head -1)
     if [ -n "$u_post" ] && [ "$u_post" = "$u_conc" ]; then
-        echo "PASS: SIMBL URL matches between postinstall and conclusion ($u_post)"
+        echo "PASS: MIP URL matches between postinstall and conclusion ($u_post)"
     else
-        echo "FAIL: SIMBL URL drift -- postinstall='$u_post' conclusion='$u_conc'"
+        echo "FAIL: MIP URL drift -- postinstall='$u_post' conclusion='$u_conc'"
         fail=1
     fi
 fi

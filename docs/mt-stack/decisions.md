@@ -1000,3 +1000,27 @@ time-boxed attempt at a self-driven pre-unload quiesce (drain ALL our async surf
 specced in `.superpowers/specs/2026-07-25-hot-reload-self-quiesce-timeboxed.md`; if it can't be made
 bulletproof over many cycles, hot-reload is abandoned. The naive `prepareForReload` spike (enumerate +
 `terminate()` the mux) was reverted — it never touched the readers' timers, which is the actual work.
+
+### Loader: SIMBL → MIP, no SIMBL back-compat (2026-12-12)
+Mavericks Forever moved its plugin system from SIMBL to MIP (Wowfunhappy's 10.9 fork of LIJI32's MIP:
+`/usr/share/mip/loader.dylib`, injected into `launchservicesd` by the `local.lsdinjector` LaunchDaemon, which
+loads every bundle in `/usr/share/mip/Bundles` into matching apps as they check in with LaunchServices). We
+followed: the prefpane payload ships as a MIP bundle only (`Info.plist`: `MIPBundleNames` =
+`com.apple.systempreferences`, `MIPSupportsGC` = true). Not a code change — the payload is the same pure-C,
+GC-neutral constructor; only the plist, the pkg install path, the postinstall/conclusion pointer
+(`https://mavericksforever.com/downloads/MIP.dmg`) and the dev install targets moved.
+
+- **`MIPSupportsGC` is required, and safe.** 10.9 System Preferences is GC; MIP refuses to inject into a GC
+  process unless the bundle opts in. Opting in is only correct because the payload carries no
+  `__objc_imageinfo` (enforced by `cmake/check_gc_neutral.sh`).
+- **Timing is earlier than SIMBL and it doesn't matter.** SIMBLAgent injected on `isFinishedLaunching`; MIP
+  loads during the app's LaunchServices check-in, before the app finishes launching. The constructor only
+  needs `NSPreferencePane` (linked by System Preferences, so present) and defers everything else to the
+  main queue / dyld add-image hook. Verified on-device 2026-12-12: one `payload active in pid N (via
+  constructor)`, swizzles in, `captured Trackpad pane`, `perform: ON_USB`.
+- **Why not dual SIMBL+MIP.** MIP's 10.9 loader also honors `SIMBLTargetApplications` for bundles in its
+  own folder, and a plist can carry both key sets (Wowfunhappy's SnowLeopardScrollBars does), so one bundle
+  *could* serve both. Rejected: the family has no users to migrate ("no upgrade migrations while the family
+  has no users"), and installing into two loaders' folders reintroduces the double-load hazard recorded in
+  "osax ↔ SIMBL coexistence" above. The installer does not remove a previous release's SIMBL copy; a box
+  that has both SIMBL and that stale copy is cleaned by hand.

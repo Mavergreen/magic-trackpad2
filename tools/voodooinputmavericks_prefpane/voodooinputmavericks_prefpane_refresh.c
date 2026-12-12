@@ -1,7 +1,7 @@
 /*
  * mavericks_prefpane_refresh — the payload injected into System Preferences that makes the
  * Trackpad + Bluetooth panes behave correctly for the Magic Trackpad 2 on 10.9. ONE
- * payload, shipped as a SIMBL plugin and loaded via its [bundle load] constructor.
+ * payload, shipped as a MIP bundle and loaded via its constructor.
  *
  * What it does, by concern — each is one numbered section below:
  *    1. Generic helpers          objc dispatch shims, front window, view-type probe
@@ -33,7 +33,8 @@
  *
  * Build: clang -bundle -mmacosx-version-min=10.9 \
  *        -framework IOKit -framework CoreFoundation -lobjc
- * Shipped as a SIMBL plugin (SIMBL-Info.plist); SIMBLAgent injects it into System Preferences at launch.
+ * Shipped as a MIP bundle (Info.plist); MIP's loader injects it into System Preferences at launch,
+ * before the app finishes launching.
  */
 
 #include <string.h>
@@ -82,8 +83,7 @@ static int responds(id obj, SEL s) {
         obj, sel_registerName("respondsToSelector:"), s);
 }
 
-/* Launch the shared Sparkle updater helper on demand (one shared copy, same path for the osax + SIMBL
- * routes). Fired by the About tab's "Check for Updates…" button (section 5b).
+/* Launch the shared Sparkle updater helper on demand (one shared copy). Fired by the About tab's "Check for Updates…" button (section 5b).
  *
  * Launch via `open` (LaunchServices), NOT a direct fork+exec of the binary. Sparkle's update flow needs
  * the host to be a normal LaunchServices-registered app: Sparkle's Autoupdate helper waits for the host
@@ -1643,10 +1643,10 @@ static void install_swizzle(void) {
 }
 
 /* THE single activation choke point — the whole-payload owner decision, no per-swizzle granularity.
- * The payload loads once, as a SIMBL plugin, via its [bundle load] constructor, which reaches here and
- * installs the swizzles. There is exactly ONE loader now (SIMBL; the standalone osax was retired), and
- * SIMBL injects a plugin once per process, so no cross-loader arbitration is needed — gActivated alone
- * keeps activation idempotent within the image. */
+ * The payload loads once, as a MIP bundle, via its constructor, which reaches here and installs the
+ * swizzles. There is exactly ONE loader (MIP; the standalone osax and SIMBL were retired), and MIP injects
+ * a bundle once per process, so no cross-loader arbitration is needed — gActivated alone keeps activation
+ * idempotent within the image. */
 static int gActivated = 0;
 static void mavericks_activate(const char *via) {
     if (gActivated) return;                    /* already active in THIS image (idempotent) */
@@ -1668,7 +1668,7 @@ static void mavericks_activate(const char *via) {
     }
 }
 
-/* Runs the instant our image loads into the host process (SIMBL [bundle load]). */
+/* Runs the instant our image loads into the host process (MIP's loader). */
 __attribute__((constructor))
 static void mavericks_image_loaded(void) {
     mavericks_activate("constructor");

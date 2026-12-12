@@ -29,56 +29,54 @@ target_link_libraries(mt2_linkstated
   "-framework Foundation" "-framework IOBluetooth" "-framework IOKit" "-framework CoreFoundation")
 mavericks_assert_binary_compatible(mt2_linkstated)
 
-# The prefpane-refresh payload: a pure-C GC-neutral bundle injected into System Preferences, shipped ONLY
-# as a SIMBL plugin. OSAX_DIR is the shared source dir (used by the SIMBL target below).
+# The prefpane-refresh payload: a pure-C GC-neutral bundle injected into System Preferences, shipped as a
+# MIP bundle. OSAX_DIR is the payload's source dir.
 set(OSAX_DIR ${CMAKE_CURRENT_SOURCE_DIR}/voodooinputmavericks_prefpane)
 
-# The payload packaged as a SIMBL plugin bundle (SIMBLAgent injects it at launch —
-# the current working loader). Same -bundle binary, SIMBL-Info.plist, .bundle dir.
-add_library(VoodooInputMavericksPane_simbl MODULE ${OSAX_DIR}/voodooinputmavericks_prefpane_refresh.c ${OSAX_DIR}/mavericks_presence_observer.c ${CMAKE_SOURCE_DIR}/src/mavericks_presence.c)
-target_include_directories(VoodooInputMavericksPane_simbl PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_compile_definitions(VoodooInputMavericksPane_simbl PRIVATE MAVERICKS_VERSION_STR="${MAVERICKS_VERSION}")
+# The payload packaged as a MIP bundle (MIP's loader injects it at launch). -bundle binary + Info.plist.
+add_library(VoodooInputMavericksPane_mip MODULE ${OSAX_DIR}/voodooinputmavericks_prefpane_refresh.c ${OSAX_DIR}/mavericks_presence_observer.c ${CMAKE_SOURCE_DIR}/src/mavericks_presence.c)
+target_include_directories(VoodooInputMavericksPane_mip PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_definitions(VoodooInputMavericksPane_mip PRIVATE MAVERICKS_VERSION_STR="${MAVERICKS_VERSION}")
 # Own output subdir: the bundle binary is unprefixed/unsuffixed "VoodooInputMavericksPane"; keep it
-# under simbl/ so the raw MODULE output never collides with the assembled .bundle path.
-set_target_properties(VoodooInputMavericksPane_simbl PROPERTIES PREFIX "" SUFFIX "" OUTPUT_NAME VoodooInputMavericksPane
-  LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/simbl)
-target_link_libraries(VoodooInputMavericksPane_simbl "-framework IOKit" "-framework CoreFoundation" "-framework Carbon" objc)
-set(SIMBL_OUT ${CMAKE_BINARY_DIR}/VoodooInputMavericksPane.bundle)
-add_custom_command(TARGET VoodooInputMavericksPane_simbl POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E make_directory ${SIMBL_OUT}/Contents/MacOS
-  COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:VoodooInputMavericksPane_simbl> ${SIMBL_OUT}/Contents/MacOS/VoodooInputMavericksPane
-  COMMAND ${CMAKE_COMMAND} -E copy ${OSAX_DIR}/SIMBL-Info.plist ${SIMBL_OUT}/Contents/Info.plist
-  COMMENT "Assembling VoodooInputMavericksPane.bundle (SIMBL)")
+# under mip/ so the raw MODULE output never collides with the assembled .bundle path.
+set_target_properties(VoodooInputMavericksPane_mip PROPERTIES PREFIX "" SUFFIX "" OUTPUT_NAME VoodooInputMavericksPane
+  LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/mip)
+target_link_libraries(VoodooInputMavericksPane_mip "-framework IOKit" "-framework CoreFoundation" "-framework Carbon" objc)
+set(MIP_OUT ${CMAKE_BINARY_DIR}/VoodooInputMavericksPane.bundle)
+add_custom_command(TARGET VoodooInputMavericksPane_mip POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E make_directory ${MIP_OUT}/Contents/MacOS
+  COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:VoodooInputMavericksPane_mip> ${MIP_OUT}/Contents/MacOS/VoodooInputMavericksPane
+  COMMAND ${CMAKE_COMMAND} -E copy ${OSAX_DIR}/Info.plist ${MIP_OUT}/Contents/Info.plist
+  COMMENT "Assembling VoodooInputMavericksPane.bundle (MIP)")
 
 # GC-neutral guard, BAKED IN (not a manual otool check): every payload injected into 10.9's ObjC-GC
 # System Preferences must be free of __objc_imageinfo, or GC refuses to load it. Fail the build here so
 # a stray Obj-C construct can never ship silently. See cmake/check_gc_neutral.sh.
-add_custom_command(TARGET VoodooInputMavericksPane_simbl POST_BUILD
-  COMMAND sh ${CMAKE_SOURCE_DIR}/cmake/check_gc_neutral.sh $<TARGET_FILE:VoodooInputMavericksPane_simbl>
-  COMMENT "Verifying VoodooInputMavericksPane_simbl is GC-neutral (no __objc_imageinfo)"
+add_custom_command(TARGET VoodooInputMavericksPane_mip POST_BUILD
+  COMMAND sh ${CMAKE_SOURCE_DIR}/cmake/check_gc_neutral.sh $<TARGET_FILE:VoodooInputMavericksPane_mip>
+  COMMENT "Verifying VoodooInputMavericksPane_mip is GC-neutral (no __objc_imageinfo)"
   VERBATIM)
 
-# 10.9 compat guard for the shipped SIMBL bundle.
-mavericks_assert_binary_compatible(VoodooInputMavericksPane_simbl)
+# 10.9 compat guard for the shipped MIP bundle.
+mavericks_assert_binary_compatible(VoodooInputMavericksPane_mip)
 
-# Aggregate convenience target: the SIMBL plugin (the one shipped loader). For a release-identical
-# on-device install use the `install-pkg` target, not hand-copied pieces.
-add_custom_target(prefpane-refresh DEPENDS VoodooInputMavericksPane_simbl)
+# Aggregate convenience target: the MIP bundle. For a release-identical on-device install use the
+# `install-pkg` target, not hand-copied pieces.
+add_custom_target(prefpane-refresh DEPENDS VoodooInputMavericksPane_mip)
 
-# Operational SIMBL-plugin install/uninstall (privilege handled here; fully reversible).
-# NOTE: each step is its own COMMAND with NATIVE args (CMake quotes each arg, incl. the space-containing
-# SIMBL path). Do NOT wrap in `sh -c "a && b"` — CMake space-escapes that single string and breaks the
-# && / quoting (Phase-0 found this bug).
-add_custom_target(prefpane-refresh-simbl-install
-  COMMAND sudo rm -rf "/Library/Application Support/SIMBL/Plugins/VoodooInputMavericksPane.bundle"
-  COMMAND sudo cp -R ${SIMBL_OUT} "/Library/Application Support/SIMBL/Plugins/"
-  COMMAND ${CMAKE_COMMAND} -E echo "Installed into SIMBL Plugins - relaunch System Preferences to inject"
-  COMMENT "Installing VoodooInputMavericksPane.bundle (SIMBL)")
-add_dependencies(prefpane-refresh-simbl-install VoodooInputMavericksPane_simbl)
-add_custom_target(prefpane-refresh-simbl-uninstall
-  COMMAND sudo rm -rf "/Library/Application Support/SIMBL/Plugins/VoodooInputMavericksPane.bundle"
-  COMMAND ${CMAKE_COMMAND} -E echo "Removed VoodooInputMavericksPane.bundle from SIMBL Plugins"
-  COMMENT "Removing VoodooInputMavericksPane.bundle (SIMBL)")
+# Operational MIP-bundle install/uninstall (privilege handled here; fully reversible).
+# NOTE: each step is its own COMMAND with NATIVE args. Do NOT wrap in `sh -c "a && b"` — CMake
+# space-escapes that single string and breaks the && / quoting (Phase-0 found this bug).
+add_custom_target(prefpane-refresh-install
+  COMMAND sudo rm -rf /usr/share/mip/Bundles/VoodooInputMavericksPane.bundle
+  COMMAND sudo cp -R ${MIP_OUT} /usr/share/mip/Bundles/
+  COMMAND ${CMAKE_COMMAND} -E echo "Installed into MIP Bundles - relaunch System Preferences to inject"
+  COMMENT "Installing VoodooInputMavericksPane.bundle (MIP)")
+add_dependencies(prefpane-refresh-install VoodooInputMavericksPane_mip)
+add_custom_target(prefpane-refresh-uninstall
+  COMMAND sudo rm -rf /usr/share/mip/Bundles/VoodooInputMavericksPane.bundle
+  COMMAND ${CMAKE_COMMAND} -E echo "Removed VoodooInputMavericksPane.bundle from MIP Bundles"
+  COMMENT "Removing VoodooInputMavericksPane.bundle (MIP)")
 
 # Transport link-state LaunchDaemon (dev install/uninstall): the resident root daemon that keeps the MT2's
 # link in sync with the current transport — reconnect keeper, USB-removal handoff, USB-appear yield,
@@ -122,7 +120,7 @@ mavericks_add_updater_app(
   CONFIRM_BODY "The trackpad driver was updated and is ready to use."
   RELAUNCH_MARKER "/tmp/.mt2updater-relaunched"
   PANE_HINT_KEY "MT2AvailableUpdateVersion")
-target_compile_definitions(VoodooInputMavericksPane_simbl PRIVATE
+target_compile_definitions(VoodooInputMavericksPane_mip PRIVATE
   MAVERICKS_UPDATER_BUNDLE_ID_STR="${MAVERICKS_UPDATER_BUNDLE_ID}"
   MAVERICKS_UPDATER_NAME_STR="${MAVERICKS_UPDATER_TARGET}")
 

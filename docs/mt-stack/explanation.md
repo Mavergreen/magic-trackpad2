@@ -35,8 +35,8 @@ of our objects*, not another imperative special-case.
   presence (`mt2_presence`), arbitration (`mt2_session.active_source` / the `mt2_coordinator` seam),
   and bring-up (`mt2_connect_sm`).
   The osax (`tools/mt2_prefpane_refresh/mt2_prefpane_refresh.c`) is a thin adapter that maps IOKit
-  edges + a poll to events and performs the render actions. Delivery (osax / SIMBL bundle / DYLD dylib) is
-  *orthogonal* to the logic — three build targets, one payload. Tested in `tests/test_presence.c`.
+  edges + a poll to events and performs the render actions. Delivery (once osax / SIMBL bundle / DYLD dylib; now a MIP bundle
+  only) is *orthogonal* to the logic — one payload. Tested in `tests/test_presence.c`.
 - **`mt2_should_inject`** in the launch watcher — pure inject-decision + thin AppKit adapter
   (`tests/test_pane_watch.m`).
 - **`kext-gesture/gh_default_adapter.cpp`** — half-realized: 7 shared generic callbacks with the provider
