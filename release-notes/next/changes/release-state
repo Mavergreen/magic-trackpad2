@@ -1,1 +1,0 @@
-Each release now records the state it was built from, so a push that changes nothing a user gets no longer starts a release.
