@@ -8,6 +8,9 @@ WRAPPER="$(dirname "$0")/../dist/voodooinputmavericks-run"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/voodooinputmavericks_run_test.XXXXXX")" || exit 1
 trap 'rm -rf "$TMP"' EXIT
 fail=0
+# Hermetic: never read the host's real loaded kexts (a dev box with a staged update would take the
+# staged branch). Cases that need a loaded version set MT2D_KEXTSTAT themselves.
+export MT2D_KEXTSTAT=true
 
 check() {
     desc="$1"; want_mode="$2"; want_state="$3"; init_state="$4"
@@ -187,6 +190,46 @@ if echo "$nod_out" | grep -q "kicked hidd"; then
 else
     echo "PASS: no-device boot does NOT kick hidd"
 fi
+
+# Staged update (2026-12-14): a pkg update installs a new kext on disk while the old one stays loaded
+# until restart. kextload of the on-disk kext then fails ("a different version is already loaded"), and
+# kextd answers a failed load by removing the bundle id's personalities from the kernel catalogue -- the
+# LOADED kext's too -- so the next BT reconnect matched Apple's driver instead of MT2BTReader and the
+# Trackpad pane went dark. With a different version loaded, the wrapper must not kextload at all, and must
+# leave the sentinel as it found it (the loaded kext is fine; nothing was attempted).
+stg() {
+    desc="$1"; loaded="$2"; ondisk="$3"; want_load="$4"
+    d="$TMP/stg-$loaded-$ondisk"; mkdir -p "$d/sbin" "$d/lib/VoodooInputMavericks.kext/Contents"
+    printf '<plist><dict>\n\t<key>CFBundleVersion</key>\n\t<string>%s</string>\n</dict></plist>\n' "$ondisk" \
+        > "$d/lib/VoodooInputMavericks.kext/Contents/Info.plist"
+    if [ -n "$loaded" ]; then
+        printf '#!/bin/sh\necho "  126    0 0xffffff7f82bd1000 0x16000    0x16000    dev.mavergreen.VoodooInputMavericks (%s) <123 84>"\n' "$loaded" > "$d/kextstat"
+    else
+        printf '#!/bin/sh\nexit 0\n' > "$d/kextstat"
+    fi
+    printf '#!/bin/sh\necho "$*" >> "%s/loads"\n' "$d" > "$d/kextload"
+    printf '#!/bin/sh\nexit 0\n' > "$d/kextunload"
+    printf '#!/bin/sh\necho "x 1"\n' > "$d/ioclasscount"
+    printf '#!/bin/sh\nexit 1\n' > "$d/sbin/mt2_reenumerate"
+    chmod +x "$d/kextstat" "$d/kextload" "$d/kextunload" "$d/ioclasscount" "$d/sbin/mt2_reenumerate"
+    echo ok > "$d/state"
+    out="$(MT2D_STATE_FILE="$d/state" MT2D_KEXT_DIR="$d/lib" MT2D_KEXTSTAT="$d/kextstat" \
+        MT2D_IOCLASSCOUNT="$d/ioclasscount" MT2D_KEXTLOAD="$d/kextload" MT2D_KEXTUNLOAD="$d/kextunload" \
+        MT2D_SBIN="$d/sbin" MT2D_HEALTHY_DELAY=0 MT2D_FORCE_LOAD=1 MT2D_BOUNCE=: "$WRAPPER" 2>&1)"
+    loaded_ours=no; grep -q 'VoodooInputMavericks.kext' "$d/loads" 2>/dev/null && loaded_ours=yes
+    st="$(cat "$d/state")"
+    if [ "$loaded_ours" = "$want_load" ] && [ "$st" = ok ]; then
+        echo "PASS: $desc"
+    else
+        echo "FAIL: $desc (kextload ours? $loaded_ours want $want_load; state=$st; out: $out)"; fail=1
+    fi
+    if [ "$want_load" = no ] && ! printf '%s\n' "$out" | grep -q "update staged"; then
+        echo "FAIL: $desc -- no 'update staged' log line (out: $out)"; fail=1
+    fi
+}
+stg "loaded 0.6.1, on disk 0.7.0 -> staged: no kextload, sentinel stays ok" 0.6.1 0.7.0 no
+stg "loaded 0.7.0, on disk 0.7.0 -> normal load"                             0.7.0 0.7.0 yes
+stg "nothing loaded, on disk 0.7.0 -> normal load"                           ""    0.7.0 yes
 
 if [ $fail -eq 0 ]; then echo "ALL voodooinputmavericks-run TESTS PASS"; else echo "voodooinputmavericks-run TESTS FAILED"; exit 1; fi
 exit 0

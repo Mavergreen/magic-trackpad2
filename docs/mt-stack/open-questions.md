@@ -2153,3 +2153,38 @@ incl. USB-cabled power-off → NoTrackpad and the no-device "force declines" gua
   render is ~1s once `BT+` fires; the gap is the BT stack re-establishing the link (control channel up before
   our reader binds). Ties to the existing "BT power-on tap-to-stream latency" item; worth holding the view or
   shortening the gap.
+
+## Staged update strips our personalities — BT reconnect falls to Apple's driver until restart (2026-12-14)
+
+**Observed:** Trackpad pane showed the pairing screen ("Continue") with the MT2 connected over BT; the MIP
+payload loaded fine (`payload active`), but its presence observer never saw a device. `tools/re deployed`:
+readers/VoodooInput/terminal/shell all 0; `tools/re amd-actuation` BROKEN; `AppleMultitouchHIDEventDriver=1`
+(Apple's own BT path holding the device).
+
+**Timeline (syslog + `/var/log/voodooinputmavericks.log`):**
+- Dec 12 09:55 — Sparkle installed v0.7.0 mid-session. Loaded kext stays 0.6.1 ("restart to finish"); no
+  reboot followed. A clean reconnect at 09:55:46 still bound `MT2BTReader` (both PSMs) and rebuilt the AMD.
+- Dec 12 10:00–10:31 — `voodooinputmavericks-run` ran ~13 times (WatchPaths); each `kextload` of the on-disk
+  0.7.0 kext failed: kextd "Can't load … a different version is already loaded."
+- Dec 13 11:31:47 — BT ACL timeout → `BT-` → our AMD torn down cleanly. 11:32:02 `mt2_linkstated`'s keeper
+  `openConnection -> 0x0`, but NO `MT2BTReader` start — Apple's `AppleMultitouchHIDEventDriver` started.
+- Dec 14 — a clean `mt2_linkstated --bounce-once` reproduced it: Apple wins again. So it is persistent state,
+  not the ACL-timeout path.
+
+**Mechanism (strongly indicated, not directly observed):** kextd carries "Load %s failed; removing
+personalities from kernel." — a failed load removes the *bundle id's* personalities from the IOCatalogue,
+which includes the LOADED 0.6.1's. Already-bound readers survive (catalogue only matters at match time), so
+nothing breaks until the next reconnect. Could not dump the catalogue to confirm: `IOCatalogueGetData
+(kIOCatalogGetContents)` returns `0x1` on this release kernel. Every reconnect in the logs before the failed
+loads re-bound our reader.
+
+**Fix:** `voodooinputmavericks-run` compares the loaded version (`kextstat -l -b`) with the on-disk
+`CFBundleVersion`; if they differ it logs "update staged … not loading until restart", leaves the sentinel as
+found, and exits without any `kextload`. Test: `tests/test_voodooinputmavericks_run.sh` (`stg` cases). The
+wrapper is a script on disk, so an update that ships this fix is protected in its own post-install window.
+Recovery on an affected box: restart.
+
+**Also seen, not fixed:** the wrapper's "on USB?" probe uses `ioclasscount MT2USBReader`, which counts a
+stale, no-longer-attached instance (`ioclasscount`=1 while `ioreg-class`=0) — so it logged "USB reader won
+interface 1" on a BT-connected box and skipped the BT bounce. Open: why the WatchPaths job re-fired ~13 times
+in 30 min on Dec 12 (similar bursts on Dec 5).

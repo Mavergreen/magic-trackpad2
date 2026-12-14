@@ -137,6 +137,23 @@ if [ "${MT2D_DRYRUN:-0}" = "1" ]; then
     exit 0
 fi
 
+# Staged update: a pkg update put a different kext version on disk than the one loaded (the loaded one
+# keeps running until restart -- postinstall says so). Do NOT kextload then: it fails ("a different
+# version is already loaded"), and kextd answers a failed load by removing the bundle id's personalities
+# from the kernel catalogue -- the LOADED kext's included. Readers already bound keep working, but the next
+# reconnect matches Apple's driver instead of ours (no multitouch, Trackpad pane dark) until restart
+# (on-device 2026-12-13; docs/mt-stack/open-questions.md "Staged update strips our personalities").
+KEXTSTAT="${MT2D_KEXTSTAT:-kextstat}"
+loaded_ver="$($KEXTSTAT -l -b dev.mavergreen.VoodooInputMavericks 2>/dev/null \
+    | sed -n 's/.*dev\.mavergreen\.VoodooInputMavericks (\([^)]*\)).*/\1/p')"
+disk_ver="$(sed -n '/<key>CFBundleVersion<\/key>/{n;s/.*<string>\(.*\)<\/string>.*/\1/p;}' \
+    "$KEXT_DIR/VoodooInputMavericks.kext/Contents/Info.plist" 2>/dev/null)"
+if [ -n "$loaded_ver" ] && [ -n "$disk_ver" ] && [ "$loaded_ver" != "$disk_ver" ]; then
+    echo "$STATE" > "$STATE_FILE" 2>/dev/null || true   # nothing attempted: leave the sentinel as found
+    log "update staged: VoodooInputMavericks $loaded_ver is loaded, $disk_ver is on disk; not loading until restart"
+    exit 0
+fi
+
 log "attempting full-gesture mode"
 
 # The genuine BT/USB paths manual-start Apple's own drivers — BNBTrackpadDevice (from
